@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartCool · QR Generator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0b1220;
+      --surface: #131d2e;
+      --border: rgba(255,255,255,0.08);
+      --text: #e8edf5;
+      --muted: rgba(232,237,245,0.5);
+      --accent: #3b82f6;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      padding: 32px 24px 60px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 32px;
+    }
+    .logo {
+      width: 46px; height: 46px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 4px 18px rgba(99,102,241,0.35);
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+    header h1 em { font-style: normal; color: #60a5fa; }
+    header p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Config panel ── */
+    .config {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 28px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: flex-end;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 240px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.5px; text-transform: uppercase; }
+    .field input, .field select {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+
+    .btn {
+      padding: 11px 24px;
+      border-radius: 11px;
+      border: none;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-secondary { background: rgba(255,255,255,0.07); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: rgba(255,255,255,0.11); }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+    /* ── Stats bar ── */
+    .stats { font-size: 13px; color: var(--muted); margin-bottom: 22px; }
+    .stats strong { color: var(--text); }
+
+    /* ── Filter chips ── */
+    .filter-row {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 22px;
+    }
+    .chip {
+      padding: 5px 14px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: none;
+      color: var(--muted);
+      font-size: 12px; font-weight: 600; font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .chip.active { background: rgba(59,130,246,0.18); border-color: rgba(59,130,246,0.5); color: #93c5fd; }
+    .chip:hover:not(.active) { border-color: rgba(255,255,255,0.22); color: var(--text); }
+
+    /* ── QR grid ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .qr-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 16px 14px;
+      display: flex; flex-direction: column;
+      align-items: center; gap: 12px;
+      transition: border-color 0.2s;
+    }
+    .qr-card:hover { border-color: rgba(59,130,246,0.35); }
+
+    .qr-wrap {
+      width: 140px; height: 140px;
+      background: #fff;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+    }
+    .qr-wrap canvas, .qr-wrap img { width: 128px !important; height: 128px !important; }
+
+    .qr-id {
+      font-size: 13px; font-weight: 600;
+      text-align: center;
+      word-break: break-all;
+    }
+    .qr-url {
+      font-size: 10px; color: var(--muted);
+      text-align: center;
+      word-break: break-all;
+      line-height: 1.4;
+    }
+
+    /* ── Empty state ── */
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+    .empty .e-icon { font-size: 40px; margin-bottom: 12px; }
+    .empty p { font-size: 15px; }
+
+    /* ── Print styles ── */
+    @media print {
+      body { background: #fff; color: #000; padding: 10mm; }
+      header, .config, .stats, .filter-row, .btn-row { display: none !important; }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6mm;
+      }
+      .qr-card {
+        background: #fff;
+        border: 0.5px solid #ccc;
+        border-radius: 6px;
+        padding: 4mm;
+        break-inside: avoid;
+      }
+      .qr-wrap { width: 36mm; height: 36mm; background: #fff; padding: 0; }
+      .qr-wrap canvas, .qr-wrap img { width: 36mm !important; height: 36mm !important; }
+      .qr-id { font-size: 9pt; color: #000; font-family: Arial, sans-serif; }
+      .qr-url { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">❄️</div>
+    <div>
+      <h1>Smart<em>Cool</em> · QR Generator</h1>
+      <p>Generate printable QR codes for each desk</p>
+    </div>
+  </header>
+
+  <!-- Config -->
+  <div class="config">
+    <div class="field">
+      <label>Feedback Page URL</label>
+      <input id="baseUrl" type="url"
+        placeholder="https://your-username.github.io/smartcool/feedback.html"
+        value="">
+    </div>
+    <div class="field" style="max-width:180px">
+      <label>Zone (optional)</label>
+      <input id="zoneInput" type="text" placeholder="e.g. A, B, West…">
+    </div>
+    <div>
+      <button class="btn btn-primary" onclick="generate()">Generate QR Codes</button>
+    </div>
+  </div>
+
+  <div class="btn-row" style="margin-bottom:20px">
+    <button class="btn btn-secondary" onclick="selectAll(true)">Select All</button>
+    <button class="btn btn-secondary" onclick="selectAll(false)">Deselect All</button>
+    <button class="btn btn-secondary" onclick="window.print()">🖨️ Print Selected</button>
+  </div>
+
+  <!-- Filter chips -->
+  <div class="filter-row" id="filterRow"></div>
+
+  <!-- Stats -->
+  <div class="stats" id="stats"></div>
+
+  <!-- QR Grid -->
+  <div class="grid" id="grid">
+    <div class="empty">
+      <div class="e-icon">🔲</div>
+      <p>Enter the feedback page URL above and click <strong>Generate QR Codes</strong>.</p>
+    </div>
+  </div>
+
+  <script>
+    // ─────────────────────────────────────────────
+    // All desk IDs from room_layout.json
+    // ─────────────────────────────────────────────
+    const ALL_DESKS = [
+      "Desk_01","Desk_02","Desk_03","Desk_04","Desk_05","Desk_06","Desk_07","Desk_08",
+      "Desk_09","Desk_10","Desk_11","Desk_12","Desk_13","Desk_14","Desk_15","Desk_17",
+      "Desk_19","Desk_20","Desk_22","Desk_23","Desk_24","Desk_25","Desk_26","Desk_27",
+      "Desk_28","Desk_29","Desk_30","Desk_31","Desk_32","Desk_34","Desk_35","Desk_39",
+      "Desk_40","Desk_41","Desk_42","Desk_43","Desk_44","Desk_45","Desk_46","Desk_47",
+      "Desk_48","Desk_49","Desk_50","Desk_52","Desk_53","Desk_54","Desk_55","Desk_56",
+      "Desk_58","Desk_59","Desk_60","Desk_62","Desk_64","Desk_65","Desk_67","Desk_69",
+      "Desk_70","Desk_71","Desk_72","Desk_73","Desk_74","Desk_75","Desk_76","Desk_77",
+      "Desk_78","Desk_79","Desk_80","Desk_81","Desk_82","Desk_84","Desk_85","Desk_86",
+      "Desk_88","Desk_89","Desk_91","Desk_92","Desk_93","Desk_95","Desk_96","Desk_97",
+      "Desk_xcv","Desk_hghtr","Desk_ggnuu","Desk_fmvkb","Desk_zxc","Desk_llkj",
+      "Desk_dfgfb","Desk_pojd","Desk_old13","Desk_old06","Desk_sdsfsrg","Desk_xvvb",
+      "Desk_old10","Desk_old09","Desk_old11","Desk_old04","Desk_test"
+    ];
+
+    let selected = new Set(ALL_DESKS);
+
+    // ─────────────────────────────────────────────
+    // Try to load desk list from the local server
+    // ─────────────────────────────────────────────
+    fetch('http://localhost:5001/layout')
+      .then(r => r.json())
+      .then(data => {
+        if (data.desks && data.desks.length > 0) {
+          ALL_DESKS.length = 0;
+          data.desks.forEach(d => ALL_DESKS.push(d.id));
+          selected = new Set(ALL_DESKS);
+          buildFilters();
+          console.log(`Loaded ${ALL_DESKS.length} desks from server.`);
+        }
+      })
+      .catch(() => {}); // silently fall back to hardcoded list
+
+    // ─────────────────────────────────────────────
+    // Filter chips (by prefix group)
+    // ─────────────────────────────────────────────
+    function buildFilters() {
+      const groups = {};
+      ALL_DESKS.forEach(id => {
+        const m = id.match(/^Desk_(\d+)/);
+        const g = m ? (Math.floor(parseInt(m[1], 10) / 10) * 10) + 's' : 'other';
+        if (!groups[g]) groups[g] = [];
+        groups[g].push(id);
+      });
+
+      const row = document.getElementById('filterRow');
+      row.innerHTML = '';
+
+      // "All" chip
+      const allChip = document.createElement('button');
+      allChip.className = 'chip active';
+      allChip.textContent = 'All Desks';
+      allChip.dataset.group = 'ALL';
+      allChip.onclick = () => toggleGroup('ALL', allChip, groups);
+      row.appendChild(allChip);
+
+      Object.entries(groups).sort().forEach(([g, ids]) => {
+        const chip = document.createElement('button');
+        chip.className = 'chip active';
+        chip.textContent = g === 'other' ? 'Custom IDs' : `${g}–${parseInt(g)+9}`;
+        chip.dataset.group = g;
+        chip.onclick = () => toggleGroup(g, chip, groups);
+        row.appendChild(chip);
+      });
+    }
+
+    function toggleGroup(group, chipEl, groups) {
+      if (group === 'ALL') {
+        const allActive = chipEl.classList.contains('active');
+        selected = allActive ? new Set() : new Set(ALL_DESKS);
+        document.querySelectorAll('.chip').forEach(c => {
+          c.classList.toggle('active', !allActive);
+        });
+      } else {
+        const isActive = chipEl.classList.contains('active');
+        groups[group].forEach(id => isActive ? selected.delete(id) : selected.add(id));
+        chipEl.classList.toggle('active', !isActive);
+        // update "All" chip state
+        const allChip = document.querySelector('[data-group="ALL"]');
+        if (allChip) allChip.classList.toggle('active', selected.size === ALL_DESKS.length);
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      const stats = document.getElementById('stats');
+      stats.innerHTML = `<strong>${selected.size}</strong> of <strong>${ALL_DESKS.length}</strong> desks selected`;
+    }
+
+    function selectAll(val) {
+      selected = val ? new Set(ALL_DESKS) : new Set();
+      document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', val));
+      updateStats();
+    }
+
+    buildFilters();
+    updateStats();
+
+    // ─────────────────────────────────────────────
+    // Generate QR codes
+    // ─────────────────────────────────────────────
+    function generate() {
+      const base = document.getElementById('baseUrl').value.trim();
+      if (!base) {
+        alert('Please enter the feedback page URL first.\n\nExample:\nhttps://your-username.github.io/smartcool/feedback.html');
+        return;
+      }
+      const zone = document.getElementById('zoneInput').value.trim();
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+
+      const desks = ALL_DESKS.filter(id => selected.has(id));
+      if (desks.length === 0) {
+        grid.innerHTML = '<div class="empty"><div class="e-icon">🔲</div><p>No desks selected.</p></div>';
+        return;
+      }
+
+      desks.forEach(deskId => {
+        const url = new URL(base);
+        url.searchParams.set('desk', deskId);
+        if (zone) url.searchParams.set('zone', zone);
+        const fullUrl = url.toString();
+
+        // Card
+        const card = document.createElement('div');
+        card.className = 'qr-card';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'qr-wrap';
+        wrap.id = 'qr_' + deskId;
+
+        const idEl = document.createElement('div');
+        idEl.className = 'qr-id';
+        idEl.textContent = deskId;
+
+        const urlEl = document.createElement('div');
+        urlEl.className = 'qr-url';
+        urlEl.textContent = `…?desk=${deskId}`;
+
+        card.appendChild(wrap);
+        card.appendChild(idEl);
+        card.appendChild(urlEl);
+        grid.appendChild(card);
+
+        // Generate QR
+        new QRCode(wrap, {
+          text: fullUrl,
+          width: 128,
+          height: 128,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      });
+
+      document.getElementById('stats').innerHTML =
+        `<strong>${desks.length}</strong> QR codes generated · Click <strong>Print</strong> to export`;
+    }
+  </script>
+</body>
+</html>

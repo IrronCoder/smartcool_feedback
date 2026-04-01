@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SmartCool · Comfort Check</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #06101e;
+      --card:  rgba(255,255,255,0.055);
+      --border: rgba(255,255,255,0.09);
+      --text: #eef2f7;
+      --muted: rgba(238,242,247,0.45);
+      --radius: 20px;
+    }
+
+    body {
+      min-height: 100dvh;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      color: var(--text);
+      padding: 20px 16px 28px;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* ── Ambient background blobs ── */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.18;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 320px; height: 320px;
+      background: radial-gradient(circle, #3b82f6, transparent);
+      top: -80px; left: -60px;
+    }
+    body::after {
+      width: 280px; height: 280px;
+      background: radial-gradient(circle, #f97316, transparent);
+      bottom: -60px; right: -40px;
+    }
+
+    /* ── Brand ── */
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+      z-index: 1;
+    }
+    .brand-logo {
+      width: 42px; height: 42px;
+      background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
+      border-radius: 13px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      box-shadow: 0 4px 16px rgba(99,102,241,0.35);
+    }
+    .brand-text { font-size: 21px; font-weight: 700; letter-spacing: -0.4px; }
+    .brand-text em { font-style: normal; color: #60a5fa; }
+
+    /* ── Desk badge ── */
+    .desk-tag {
+      background: rgba(96,165,250,0.12);
+      border: 1px solid rgba(96,165,250,0.28);
+      color: #93c5fd;
+      padding: 5px 16px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      margin-bottom: 18px;
+      z-index: 1;
+    }
+
+    /* ── Main card ── */
+    .card {
+      width: 100%; max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 28px 22px 24px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 8px 40px rgba(0,0,0,0.35);
+      z-index: 1;
+    }
+
+    .question {
+      font-size: 20px; font-weight: 700;
+      line-height: 1.3;
+      text-align: center;
+      margin-bottom: 5px;
+    }
+    .question-hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 22px;
+    }
+
+    /* ── Comfort buttons ── */
+    .comfort-list { display: flex; flex-direction: column; gap: 9px; }
+
+    .cb {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 13px 16px;
+      border-radius: 14px;
+      border: 1.5px solid transparent;
+      background: rgba(255,255,255,0.035);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.18s, border-color 0.18s, transform 0.12s;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+    }
+    .cb:active { transform: scale(0.967); }
+
+    .cb .icon { font-size: 22px; flex-shrink: 0; width: 30px; text-align: center; line-height: 1; }
+    .cb .label { flex: 1; font-size: 15px; font-weight: 500; }
+    .cb .score { font-size: 12px; color: var(--muted); font-weight: 500; min-width: 18px; text-align: right; }
+
+    /* Colour themes — border uses CSS custom prop */
+    .cb-n3 { --c: 96,165,250; }  /* blue-400 */
+    .cb-n2 { --c: 125,211,252; } /* sky-300  */
+    .cb-n1 { --c: 103,232,249; } /* cyan-300 */
+    .cb-0  { --c: 74,222,128; }  /* green-400 */
+    .cb-p1 { --c: 253,224,71; }  /* yellow-300 */
+    .cb-p2 { --c: 251,146,60; }  /* orange-400 */
+    .cb-p3 { --c: 248,113,113; } /* red-400   */
+
+    .cb { border-color: rgba(var(--c), 0.22); }
+    .cb:hover    { background: rgba(var(--c), 0.10); border-color: rgba(var(--c), 0.50); }
+    .cb.selected { background: rgba(var(--c), 0.18); border-color: rgba(var(--c), 0.75); }
+
+    /* ── Success overlay ── */
+    .success {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 28px 0 8px;
+      text-align: center;
+    }
+    .success.show { display: flex; }
+
+    .check-ring {
+      width: 76px; height: 76px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #34d399, #059669);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px;
+      box-shadow: 0 4px 24px rgba(52,211,153,0.4);
+      animation: popIn 0.38s cubic-bezier(0.175,0.885,0.32,1.275) both;
+    }
+    @keyframes popIn {
+      from { transform: scale(0.4); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    .success h2 { font-size: 22px; font-weight: 700; }
+    .success p  { color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .success p strong { color: var(--text); font-weight: 600; }
+
+    .btn-again {
+      margin-top: 4px;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 9px 26px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .btn-again:hover { border-color: rgba(255,255,255,0.22); color: var(--text); }
+
+    /* hide content in success mode */
+    .card.done .comfort-list,
+    .card.done .question,
+    .card.done .question-hint { display: none; }
+
+    /* ── Status bar ── */
+    .status {
+      display: flex; align-items: center; gap: 7px;
+      margin-top: 16px;
+      font-size: 12px; color: var(--muted);
+      z-index: 1;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .dot.ok     { background: #4ade80; }
+    .dot.err    { background: #f87171; }
+    .dot.blink  { animation: blink 1.2s infinite; }
+    @keyframes blink { 0%,100% { opacity:1; } 50% { opacity:0.25; } }
+
+    /* ── Small screen tweaks ── */
+    @media (max-height: 680px) {
+      .brand { margin-bottom: 12px; }
+      .desk-tag { margin-bottom: 12px; }
+      .card { padding: 22px 18px 20px; }
+      .question { font-size: 18px; }
+      .question-hint { margin-bottom: 16px; }
+      .comfort-list { gap: 7px; }
+      .cb { padding: 11px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="brand">
+    <div class="brand-logo">❄️</div>
+    <div class="brand-text">Smart<em>Cool</em></div>
+  </div>
+
+  <div class="desk-tag" id="deskTag">Loading…</div>
+
+  <div class="card" id="card">
+
+    <div class="question">How do you feel right now?</div>
+    <div class="question-hint">Tap once · No login required</div>
+
+    <div class="comfort-list">
+      <button class="cb cb-n3" onclick="submit(-3)">
+        <span class="icon">🥶</span><span class="label">Freezing</span><span class="score">−3</span>
+      </button>
+      <button class="cb cb-n2" onclick="submit(-2)">
+        <span class="icon">❄️</span><span class="label">Too Cold</span><span class="score">−2</span>
+      </button>
+      <button class="cb cb-n1" onclick="submit(-1)">
+        <span class="icon">🌬️</span><span class="label">Slightly Cool</span><span class="score">−1</span>
+      </button>
+      <button class="cb cb-0" onclick="submit(0)">
+        <span class="icon">😊</span><span class="label">Just Right</span><span class="score">0</span>
+      </button>
+      <button class="cb cb-p1" onclick="submit(1)">
+        <span class="icon">🌤️</span><span class="label">Slightly Warm</span><span class="score">+1</span>
+      </button>
+      <button class="cb cb-p2" onclick="submit(2)">
+        <span class="icon">🔥</span><span class="label">Too Warm</span><span class="score">+2</span>
+      </button>
+      <button class="cb cb-p3" onclick="submit(3)">
+        <span class="icon">🥵</span><span class="label">Scorching Hot</span><span class="score">+3</span>
+      </button>
+    </div>
+
+    <div class="success" id="success">
+      <div class="check-ring">✓</div>
+      <h2>Thank you!</h2>
+      <p id="successMsg">Your feedback is on its way.</p>
+      <button class="btn-again" onclick="reset()">Submit again</button>
+    </div>
+
+  </div>
+
+  <div class="status">
+    <div class="dot blink" id="dot"></div>
+    <span id="statusTxt">Connecting…</span>
+  </div>
+
+  <script>
+    // ─────────────────────────────────────────────
+    // CONFIG  (credentials are for a publish-only role)
+    // ─────────────────────────────────────────────
+    const BROKER   = 'wss://15993392d7104e70a9917c0821b7024f.s1.eu.hivemq.cloud:8884/mqtt';
+    const MQTT_USER = 'yirenliu';
+    const MQTT_PASS = 'IrronLiu6614';
+
+    // ─────────────────────────────────────────────
+    // Parse URL params: ?desk=Desk_01&zone=A
+    // ─────────────────────────────────────────────
+    const params = new URLSearchParams(location.search);
+    const deskId = params.get('desk') || 'unknown';
+    const zone   = params.get('zone') || '';
+
+    const tagEl = document.getElementById('deskTag');
+    tagEl.textContent = zone ? `Zone ${zone}  ·  ${deskId}` : deskId;
+
+    const TOPIC     = `office/desk/${encodeURIComponent(deskId)}/feedback`;
+    const CLIENT_ID = 'qr_' + Math.random().toString(36).slice(2, 9);
+
+    const scoreLabel = {
+      '-3':'Freezing', '-2':'Too Cold', '-1':'Slightly Cool',
+       '0':'Just Right', '1':'Slightly Warm', '2':'Too Warm', '3':'Scorching Hot'
+    };
+
+    // ─────────────────────────────────────────────
+    // MQTT
+    // ─────────────────────────────────────────────
+    let client = null;
+    let ready  = false;
+
+    function connectMQTT() {
+      client = mqtt.connect(BROKER, {
+        clientId: CLIENT_ID,
+        username: MQTT_USER,
+        password: MQTT_PASS,
+        clean: true,
+        reconnectPeriod: 4000,
+        connectTimeout: 10000,
+      });
+      client.on('connect', () => {
+        ready = true;
+        setStatus('ok', 'Connected');
+      });
+      client.on('error', () => setStatus('err', 'Connection error'));
+      client.on('offline', () => { ready = false; setStatus('err', 'Offline – retrying…'); });
+      client.on('reconnect', () => setStatus('blink', 'Reconnecting…'));
+    }
+
+    function setStatus(cls, txt) {
+      const d = document.getElementById('dot');
+      const s = document.getElementById('statusTxt');
+      d.className = 'dot ' + cls;
+      s.textContent = txt;
+    }
+
+    // ─────────────────────────────────────────────
+    // Submit
+    // ─────────────────────────────────────────────
+    let submitting = false;
+
+    function submit(score) {
+      if (submitting) return;
+      submitting = true;
+
+      // Flash the selected button
+      const btns = document.querySelectorAll('.cb');
+      btns.forEach(b => b.classList.remove('selected'));
+      const idx = score + 3;  // -3→0, 3→6
+      btns[idx].classList.add('selected');
+
+      const payload = JSON.stringify({
+        device_id:     deskId,
+        comfort_score: score,
+        timestamp:     new Date().toISOString(),
+        source:        'qr'
+      });
+
+      if (ready && client) {
+        client.publish(TOPIC, payload, { qos: 1 }, () => showSuccess(score));
+      } else {
+        // Optimistic display even if MQTT not yet connected
+        showSuccess(score);
+      }
+    }
+
+    function showSuccess(score) {
+      document.getElementById('card').classList.add('done');
+      const overlay = document.getElementById('success');
+      overlay.classList.add('show');
+      document.getElementById('successMsg').innerHTML =
+        `You said: <strong>${scoreLabel[score]}</strong><br>Your comfort data has been recorded.`;
+    }
+
+    function reset() {
+      submitting = false;
+      document.getElementById('card').classList.remove('done');
+      document.getElementById('success').classList.remove('show');
+      document.querySelectorAll('.cb').forEach(b => b.classList.remove('selected'));
+    }
+
+    connectMQTT();
+  </script>
+</body>
+</html>
